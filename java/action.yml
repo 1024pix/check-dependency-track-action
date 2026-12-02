@@ -1,0 +1,72 @@
+name: 'Dependency Track check - Java'
+description: 'Creates BoM and upload repository to OWASP Dependency Track to find vulnerabilities'
+branding:
+  icon: 'check-square'
+  color: 'green'
+
+inputs:
+  url:
+    description: 'URL of OWASP Dependency Track REST API'
+    required: true
+  key:
+    description: 'Key to access OWASP Dependency Track REST API'
+    required: true
+  jarfile_path:
+    description: 'JAR Archive file'
+    required: true
+  basic_user:
+    description: 'Optional Basic Auth user name'
+    required: false
+    default: ''
+  basic_password:
+    description: 'Optional Basic Auth password'
+    required: false
+    default: ''
+  wait_for_status:
+    description: 'Wait for DepTrack to process SBOM and return the risk score and status'
+    required: false
+    default: 'true'
+  default_branch:
+    description: 'Branch flagged as parent project, other branches are uploaded as its children'
+    required: false
+    default: "${{ github.event.repository.default_branch }}"
+
+outputs:
+  riskscore:
+    value: '${{ steps.upload.outputs.riskscore }}'
+    description: 'String with the risk score (weighted number of vulnerabilities)'
+  status:
+    value: '${{ steps.upload.outputs.status }}'
+    description: 'pass|warn|fail based on Dependency Track policies'
+  upload_json:
+    value: '${{ steps.upload.outputs.upload }}'
+    description: 'JSON {name, version, token} for the fetch action (when wait_for_status is false)'
+
+runs:
+  using: composite
+  steps:
+    - id: compute_sbom
+      uses: anchore/sbom-action@v0
+      with:
+        file: ${{ inputs.jarfile_path }}
+        output-file: "sbom.json"
+        format: cyclonedx-json
+        upload_artifact: false
+
+    - id: validate_sbom
+      shell: bash
+      run: bash "${{ github.action_path }}/../scripts/validate-sbom.sh"
+      env:
+        SBOM_FILENAME: "sbom.json"
+    - id: upload
+      shell: bash
+      env:
+        SBOM_FILENAME: "sbom.json"
+        DTRACK_URL: ${{ inputs.url }}
+        DTRACK_KEY: ${{ inputs.key }}
+        WAIT_FOR_STATUS: ${{ inputs.wait_for_status }}
+        BASIC_USER: ${{ inputs.basic_user }}
+        BASIC_PASSWORD: ${{ inputs.basic_password }}
+        DEFAULT_BRANCH: ${{ inputs.default_branch }}
+        REPO_PRIVATE: ${{ github.event.repository.private }}
+      run: bash "${{ github.action_path }}/../scripts/upload.sh"
