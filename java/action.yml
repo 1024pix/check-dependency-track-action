@@ -57,7 +57,7 @@ runs:
       with:
         file: ${{ inputs.jarfile_path }}
         output-file: "sbom.json"
-        format: cyclonedx-json
+        format: cyclonedx-json@1.5
         upload-artifact: false
 
     - id: validate_sbom
